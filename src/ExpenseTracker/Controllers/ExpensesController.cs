@@ -1,5 +1,6 @@
 ﻿using ExpenseTracker.Data;
 using ExpenseTracker.Models;
+using ExpenseTracker.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,7 +8,9 @@ namespace ExpenseTracker.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class ExpensesController(ExpenseDbContext db) : ControllerBase
+public sealed class ExpensesController(
+    ExpenseDbContext db,
+    IExpenseVectorStore vectorStore) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<Expense>>> GetAll(CancellationToken ct) =>
@@ -26,6 +29,7 @@ public sealed class ExpensesController(ExpenseDbContext db) : ControllerBase
         expense.Id = 0;
         db.Expenses.Add(expense);
         await db.SaveChangesAsync(ct);
+        await TryIndexExpenseAsync(expense, ct);
         return CreatedAtAction(nameof(GetById), new { id = expense.Id }, expense);
     }
 
@@ -41,6 +45,7 @@ public sealed class ExpensesController(ExpenseDbContext db) : ControllerBase
         existing.Comment = expense.Comment;
 
         await db.SaveChangesAsync(ct);
+        await TryIndexExpenseAsync(existing, ct);
         return NoContent();
     }
 
@@ -52,6 +57,13 @@ public sealed class ExpensesController(ExpenseDbContext db) : ControllerBase
 
         db.Expenses.Remove(existing);
         await db.SaveChangesAsync(ct);
+        await vectorStore.DeleteAsync(id, ct);
         return NoContent();
     }
+
+    private Task TryIndexExpenseAsync(Expense expense, CancellationToken cancellationToken) =>
+        vectorStore.SaveAsync(
+            expense.Id,
+            ExpenseVectorText.Format(expense),
+            cancellationToken);
 }

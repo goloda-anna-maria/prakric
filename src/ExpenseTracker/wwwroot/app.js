@@ -13,6 +13,14 @@ const cancelEditButton = document.querySelector("#cancel-edit");
 const formTitle = document.querySelector("#form-title");
 const connectionStatus = document.querySelector("#connection-status");
 const connectionLabel = document.querySelector("#connection-label");
+const ragForm = document.querySelector("#rag-form");
+const ragQuestion = document.querySelector("#rag-question");
+const ragSubmit = document.querySelector("#rag-submit");
+const ragStatus = document.querySelector("#rag-status");
+const ragResult = document.querySelector("#rag-result");
+const ragAnswer = document.querySelector("#rag-answer");
+const ragSourcesSection = document.querySelector("#rag-sources-section");
+const ragSources = document.querySelector("#rag-sources");
 
 const state = {
   expenses: [],
@@ -61,7 +69,7 @@ async function requestJson(url, options) {
       const validationMessages = problem.errors
         ? Object.values(problem.errors).flat()
         : [];
-      message = validationMessages[0] || problem.detail || problem.title || message;
+      message = validationMessages[0] || problem.detail || problem.error || problem.title || message;
     }
 
     throw new Error(message);
@@ -167,11 +175,12 @@ async function loadExpenses() {
     state.expenses = Array.isArray(expenses) ? expenses : [];
     setConnectionStatus(true);
     showNotice("");
-  } catch {
+  } catch (error) {
     state.expenses = [];
     setConnectionStatus(false);
     showNotice(
-      "Не вдалося отримати витрати. Перевірте, що PostgreSQL запущений і налаштування підключення в .env правильні.",
+      error.message ||
+        "Не вдалося отримати витрати. Перевірте PostgreSQL і налаштування підключення в .env.",
       "error"
     );
   }
@@ -335,6 +344,42 @@ expenseList.addEventListener("click", async event => {
       showNotice(error.message || "Не вдалося видалити витрату.", "error");
       button.disabled = false;
     }
+  }
+});
+
+ragForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const question = ragQuestion.value.trim();
+  if (!question) {
+    ragQuestion.focus();
+    return;
+  }
+
+  ragSubmit.disabled = true;
+  ragStatus.textContent = "Шукаємо у витратах…";
+  ragResult.hidden = true;
+  ragSources.replaceChildren();
+
+  try {
+    const result = await requestJson("/api/ai/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+
+    ragAnswer.textContent = result.answer;
+    for (const source of result.sources || []) {
+      const item = document.createElement("li");
+      item.textContent = `${source.citation} Витрата #${source.expenseId}: ${source.content}`;
+      ragSources.append(item);
+    }
+    ragSourcesSection.hidden = ragSources.childElementCount === 0;
+    ragResult.hidden = false;
+    ragStatus.textContent = "";
+  } catch (error) {
+    ragStatus.textContent = error.message || "Не вдалося отримати відповідь AI.";
+  } finally {
+    ragSubmit.disabled = false;
   }
 });
 

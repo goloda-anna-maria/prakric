@@ -130,6 +130,31 @@
           </div>
         </section>
       </section>
+
+      <section class="panel rag-panel" aria-labelledby="rag-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">AI-2 · ПОШУК ЗА ВИТРАТАМИ</p>
+            <h2 id="rag-title">Запитання про ваші витрати</h2>
+          </div>
+        </div>
+        <form id="rag-form">
+          <label for="rag-question">Запитання</label>
+          <textarea id="rag-question" name="question" rows="3" maxlength="2000"
+                    placeholder="Наприклад, на що я витратив найбільше?" required></textarea>
+          <div class="rag-controls">
+            <button class="button button-primary" id="rag-submit" type="submit">Запитати</button>
+            <span class="form-hint" id="rag-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+        <div class="rag-result" id="rag-result" hidden>
+          <p id="rag-answer" role="status" aria-live="polite"></p>
+          <div id="rag-sources-section" hidden>
+            <h3>Джерела</h3>
+            <ol id="rag-sources"></ol>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer>

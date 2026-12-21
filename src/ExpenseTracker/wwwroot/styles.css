@@ -578,6 +578,46 @@ footer {
   clip-path: inset(50%);
 }
 
+.rag-panel {
+  margin-top: 17px;
+  padding: 22px;
+}
+
+.rag-panel .panel-heading {
+  margin-bottom: 12px;
+}
+
+.rag-panel textarea {
+  width: 100%;
+}
+
+.rag-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.rag-result {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e8ece8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.rag-result h3 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+}
+
+.rag-result ol {
+  display: grid;
+  gap: 5px;
+  padding-left: 22px;
+  color: #647168;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -650,6 +690,10 @@ footer {
   }
 
   .form-panel {
+    padding: 18px;
+  }
+
+  .rag-panel {
     padding: 18px;
   }
 

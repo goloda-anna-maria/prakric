@@ -40,11 +40,11 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
             return CreateUnavailableResult(
                 "AI-функція тимчасово недоступна, спробуйте пізніше.");
         }
-        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (TaskCanceledException exception)
+        catch (OperationCanceledException exception)
         {
             _logger.LogWarning(exception, "AI category request timed out.");
             return CreateUnavailableResult(
@@ -61,6 +61,12 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
             _logger.LogWarning(exception, "AI returned an invalid expense category result.");
             return CreateUnavailableResult(
                 "AI повернув некоректну категорію або пояснення. Спробуйте пізніше.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unexpected AI category request failure.");
+            return CreateUnavailableResult(
+                "Не вдалося отримати AI-підказку. Перевірте доступність Ollama та моделі.");
         }
     }
 

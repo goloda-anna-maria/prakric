@@ -1,16 +1,25 @@
 using Microsoft.Extensions.AI;
+using OllamaSharp;
 using Pgvector;
 
 namespace ExpenseTracker.Services;
 
-public sealed class EmbeddingService(
-    IEmbeddingGenerator<string, Embedding<float>> generator)
+public sealed class EmbeddingService
 {
+    private readonly IEmbeddingGenerator<string, Embedding<float>> _generator;
+
+    public EmbeddingService(IHttpClientFactory httpClientFactory, string model)
+    {
+        _generator = new OllamaApiClient(
+            httpClientFactory.CreateClient("ollama"),
+            model);
+    }
+
     public async Task<Vector> GenerateAsync(string text, CancellationToken cancellationToken)
     {
         try
         {
-            var embeddings = await generator.GenerateAsync(
+            var embeddings = await _generator.GenerateAsync(
                 [text],
                 cancellationToken: cancellationToken);
 

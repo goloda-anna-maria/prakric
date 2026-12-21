@@ -11,6 +11,7 @@
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
     <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="OllamaSharp" Version="5.5.7" />
@@ -21,6 +22,8 @@
   <ItemGroup>
     <None Update="Prompts\ai1-system.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Prompts\ai2-system.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Prompts\ai3-system.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Eval\ai1-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

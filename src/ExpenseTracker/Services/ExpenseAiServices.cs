@@ -31,6 +31,7 @@ public sealed class CategorySuggestionService(IOllamaClient ollamaClient)
         string comment,
         CancellationToken cancellationToken) =>
         ollamaClient.GenerateAsync(
+            "ai1-category",
             $"Визнач одну коротку категорію особистих витрат за коментарем. " +
             $"Поверни лише назву категорії.\nКоментар: {comment}",
             cancellationToken);
@@ -44,6 +45,7 @@ public sealed class CommentQuestionService(IOllamaClient ollamaClient)
         IReadOnlyCollection<Expense> expenses,
         CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(question.Length, 1000);
         var comments = string.Join(
             Environment.NewLine,
             expenses.Select(expense =>
@@ -51,6 +53,7 @@ public sealed class CommentQuestionService(IOllamaClient ollamaClient)
                 $"{expense.Amount:0.00} | {expense.Comment}"));
 
         return ollamaClient.GenerateAsync(
+            "expense-question",
             $"Відповідай на запитання лише на основі наведених витрат. " +
             $"Якщо даних недостатньо, скажи про це.\nЗапитання: {question}\nВитрати:\n{comments}",
             cancellationToken);
@@ -72,6 +75,7 @@ public sealed class MonthlyAnalysisService(IOllamaClient ollamaClient)
         var categoryTotals = string.Join(Environment.NewLine, totals);
 
         return ollamaClient.GenerateAsync(
+            "monthly-analysis",
             $"Коротко проаналізуй витрати за {year}-{month:00} українською. " +
             $"Не вигадуй даних; наведи суми за категоріями та загальну суму.\n{categoryTotals}",
             cancellationToken);

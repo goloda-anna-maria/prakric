@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using ExpenseTracker.Data;
 using ExpenseTracker.Models;
@@ -92,12 +93,27 @@ public sealed class RagService(
                 .AppendLine(source.Content);
         }
 
+        var stopwatch = Stopwatch.StartNew();
+        long? inputTokenCount = null;
+        long? outputTokenCount = null;
         try
         {
             var agent = new ChatClientAgent(chatClient, instructions: _systemPrompt);
             var response = await agent.RunAsync(
-                $"Контекст:\n{context}\nЗапитання: {question}",
+                $"{PromptData.Wrap("context", context.ToString())}\n" +
+                $"{PromptData.Wrap("question", question)}",
+                options: new ChatClientAgentRunOptions
+                {
+                    ChatOptions = new ChatOptions
+                    {
+                        Instructions = _systemPrompt,
+                        MaxOutputTokens = 500,
+                        Tools = []
+                    }
+                },
                 cancellationToken: cancellationToken);
+            inputTokenCount = response.Usage?.InputTokenCount;
+            outputTokenCount = response.Usage?.OutputTokenCount;
             if (string.IsNullOrWhiteSpace(response.Text))
             {
                 throw new InvalidDataException("Ollama returned an empty answer.");
@@ -113,6 +129,16 @@ public sealed class RagService(
         {
             logger.LogError(exception, "AI-2 answer generation failed.");
             return UnavailableAnswer(sources);
+        }
+        finally
+        {
+            stopwatch.Stop();
+            logger.LogInformation(
+                "AI request completed. Feature={Feature} DurationMs={DurationMs} InputTokenCount={InputTokenCount} OutputTokenCount={OutputTokenCount}",
+                "ai2-answer",
+                stopwatch.ElapsedMilliseconds,
+                inputTokenCount,
+                outputTokenCount);
         }
     }
 

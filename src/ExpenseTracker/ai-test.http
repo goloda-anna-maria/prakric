@@ -1,0 +1,4 @@
+@baseUrl = http://localhost:5026
+
+### Test the Ollama chat model
+GET {{baseUrl}}/ai/test

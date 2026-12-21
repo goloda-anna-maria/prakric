@@ -1,5 +1,6 @@
 using DotNetEnv;
 using ExpenseTracker.Data;
+using ExpenseTracker.Models;
 using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -53,34 +54,17 @@ if (app.Environment.IsDevelopment())
 
     app.MapGet(
         "/ai/test",
-        async Task<Results<Ok<string>, ProblemHttpResult>> (AiService aiService) =>
+        async Task<Ok<ExpenseCategoryResult>> (AiService aiService) =>
         {
-            try
-            {
-                var response = await aiService.SuggestCategoryAsync(
-                    "Купив молоко, хліб і яйця в супермаркеті.");
+            var response = await aiService.GetCategoryAsync(
+                "Купив молоко, хліб і яйця в супермаркеті.");
 
-                return TypedResults.Ok(response);
-            }
-            catch (HttpRequestException)
-            {
-                return TypedResults.Problem(
-                    title: "Модель Ollama недоступна.",
-                    detail: "Перевірте, що Ollama запущений і модель завантажена.",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
-            }
-            catch (TaskCanceledException)
-            {
-                return TypedResults.Problem(
-                    title: "Час очікування відповіді Ollama вичерпано.",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
-            }
+            return TypedResults.Ok(response);
         })
         .WithName("TestAi")
-        .WithSummary("Test the configured Ollama chat model")
-        .WithDescription("Sends a short prompt to the configured Ollama model and returns its response.")
-        .Produces<string>(StatusCodes.Status200OK)
-        .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        .WithSummary("Test the configured Ollama expense category classifier")
+        .WithDescription("Classifies a sample expense comment and returns a validated structured result.")
+        .Produces<ExpenseCategoryResult>(StatusCodes.Status200OK);
 }
 
 app.MapControllers();

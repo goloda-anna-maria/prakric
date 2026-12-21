@@ -4,6 +4,8 @@ const amountInput = document.querySelector("#amount");
 const categoryInput = document.querySelector("#category");
 const dateInput = document.querySelector("#date");
 const commentInput = document.querySelector("#comment");
+const suggestCategoryButton = document.querySelector("#suggest-category");
+const categorySuggestionStatus = document.querySelector("#category-suggestion-status");
 const expenseList = document.querySelector("#expense-list");
 const notice = document.querySelector("#notice");
 const submitButton = document.querySelector("#submit-button");
@@ -13,7 +15,8 @@ const connectionStatus = document.querySelector("#connection-status");
 const connectionLabel = document.querySelector("#connection-label");
 
 const state = {
-  expenses: []
+  expenses: [],
+  aiSuggestedCategory: ""
 };
 
 const currencyFormatter = new Intl.NumberFormat("uk-UA", {
@@ -32,6 +35,13 @@ function showNotice(message, type = "info") {
   notice.textContent = message;
   notice.className = `notice${type === "error" ? " is-error" : ""}${type === "success" ? " is-success" : ""}`;
   notice.hidden = !message;
+}
+
+function showCategorySuggestionStatus(message, type = "info") {
+  categorySuggestionStatus.textContent = message;
+  categorySuggestionStatus.className =
+    `form-hint category-suggestion-status${type === "error" ? " is-error" : ""}${type === "success" ? " is-success" : ""}`;
+  categorySuggestionStatus.hidden = !message;
 }
 
 function setConnectionStatus(connected) {
@@ -176,7 +186,74 @@ function resetForm() {
   formTitle.textContent = "Додати витрату";
   submitButton.textContent = "Зберегти витрату";
   cancelEditButton.hidden = true;
+  state.aiSuggestedCategory = "";
+  showCategorySuggestionStatus("");
 }
+
+commentInput.addEventListener("input", () => {
+  if (state.aiSuggestedCategory &&
+      categoryInput.value === state.aiSuggestedCategory) {
+    categoryInput.value = "";
+  }
+  state.aiSuggestedCategory = "";
+  showCategorySuggestionStatus("");
+});
+
+suggestCategoryButton.addEventListener("click", async () => {
+  const comment = commentInput.value.trim();
+  if (!comment) {
+    showCategorySuggestionStatus("Спочатку додайте коментар до витрати.", "error");
+    commentInput.focus();
+    return;
+  }
+
+  suggestCategoryButton.disabled = true;
+  showCategorySuggestionStatus("Підбираємо категорію…");
+
+  try {
+    const suggestion = await requestJson("/api/expenses/category-suggestion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ comment })
+    });
+
+    if (!suggestion.isAvailable) {
+      showCategorySuggestionStatus(
+        suggestion.error || suggestion.reason || "AI-підказка тимчасово недоступна.",
+        "error"
+      );
+      return;
+    }
+
+    if (!suggestion.category) {
+      showCategorySuggestionStatus(
+        `${suggestion.reason} Вкажіть категорію вручну.`,
+        "error"
+      );
+      return;
+    }
+
+    categoryInput.value = suggestion.category;
+    state.aiSuggestedCategory = suggestion.category;
+    showCategorySuggestionStatus(
+      `Пропозиція: ${suggestion.category}. ${suggestion.reason} Перевірте або змініть її перед збереженням.`,
+      "success"
+    );
+    categoryInput.focus();
+  } catch (error) {
+    showCategorySuggestionStatus(
+      error.message || "Не вдалося отримати AI-підказку.",
+      "error"
+    );
+  } finally {
+    suggestCategoryButton.disabled = false;
+  }
+});
+
+categoryInput.addEventListener("input", () => {
+  state.aiSuggestedCategory = "";
+  showCategorySuggestionStatus("");
+});
 
 expenseForm.addEventListener("submit", async event => {
   event.preventDefault();

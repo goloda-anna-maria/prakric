@@ -12,7 +12,9 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
     private readonly string _ai1Prompt = File.ReadAllText(
         Path.Combine(AppContext.BaseDirectory, "Prompts", "ai1-system.txt"));
 
-    public async Task<ExpenseCategoryResult> GetCategoryAsync(string comment)
+    public async Task<ExpenseCategorySuggestionResponse> GetCategorySuggestionAsync(
+        string comment,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -22,30 +24,61 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
                 options: new ChatClientAgentRunOptions
                 {
                     ChatOptions = new ChatOptions { Temperature = 0.2f }
-                });
+                },
+                cancellationToken: cancellationToken);
+            var result = ValidateCategoryResult(response.Result);
 
-            return ValidateCategoryResult(response.Result);
+            return new ExpenseCategorySuggestionResponse(
+                result.Category,
+                result.Reason,
+                IsAvailable: true,
+                Error: null);
         }
         catch (HttpRequestException exception)
         {
             _logger.LogWarning(exception, "AI category request failed.");
-            return CreateUnavailableResult();
+            return CreateUnavailableResult(
+                "AI-функція тимчасово недоступна, спробуйте пізніше.");
+        }
+        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (TaskCanceledException exception)
         {
             _logger.LogWarning(exception, "AI category request timed out.");
-            return CreateUnavailableResult();
+            return CreateUnavailableResult(
+                "Час очікування відповіді AI вичерпано. Спробуйте пізніше.");
         }
         catch (JsonException exception)
         {
             _logger.LogWarning(exception, "AI returned an invalid structured response.");
-            return CreateUnavailableResult();
+            return CreateUnavailableResult(
+                "AI повернув некоректну відповідь. Спробуйте пізніше.");
         }
+        catch (InvalidDataException exception)
+        {
+            _logger.LogWarning(exception, "AI returned an invalid expense category result.");
+            return CreateUnavailableResult(
+                "AI повернув некоректну категорію або пояснення. Спробуйте пізніше.");
+        }
+    }
+
+    public async Task<ExpenseCategoryResult> GetCategoryAsync(
+        string comment,
+        CancellationToken cancellationToken = default)
+    {
+        var suggestion = await GetCategorySuggestionAsync(comment, cancellationToken);
+        return new ExpenseCategoryResult
+        {
+            Category = suggestion.Category,
+            Reason = suggestion.Reason
+        };
     }
 
     public async Task<string> SuggestCategoryAsync(string comment)
     {
-        var result = await GetCategoryAsync(comment);
+        var result = await GetCategorySuggestionAsync(comment);
         return JsonSerializer.Serialize(result);
     }
 
@@ -57,20 +90,20 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
         return response.Text;
     }
 
-    private ExpenseCategoryResult ValidateCategoryResult(ExpenseCategoryResult? result)
+    private static ExpenseCategoryResult ValidateCategoryResult(ExpenseCategoryResult? result)
     {
         if (result is null)
         {
-            return CreateInvalidResult("AI повернув порожню відповідь. Спробуйте ще раз.");
+            throw new InvalidDataException("AI повернув порожню відповідь.");
         }
 
         var reason = result.Reason?.Trim();
         if (string.IsNullOrWhiteSpace(reason))
         {
-            return CreateInvalidResult("AI повернув відповідь без пояснення. Спробуйте ще раз.");
+            throw new InvalidDataException("AI повернув відповідь без пояснення.");
         }
 
-        if (string.IsNullOrWhiteSpace(result.Category))
+        if (string.IsNullOrWhiteSpace(result.Category) || IndicatesInsufficientInformation(reason))
         {
             return new ExpenseCategoryResult
             {
@@ -81,8 +114,7 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
 
         if (!ExpenseCategories.TryNormalize(result.Category, out var category))
         {
-            return CreateInvalidResult(
-                "AI повернув категорію поза дозволеним списком. Спробуйте ще раз.");
+            throw new InvalidDataException("AI повернув категорію поза дозволеним списком.");
         }
 
         return new ExpenseCategoryResult
@@ -92,17 +124,11 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
         };
     }
 
-    private static ExpenseCategoryResult CreateUnavailableResult() =>
-        new()
-        {
-            Category = string.Empty,
-            Reason = "AI-функція тимчасово недоступна, спробуйте пізніше."
-        };
+    private static bool IndicatesInsufficientInformation(string reason) =>
+        reason.Contains("недостатньо даних", StringComparison.OrdinalIgnoreCase) ||
+        reason.Contains("не вказує на конкретну", StringComparison.OrdinalIgnoreCase) ||
+        reason.Contains("неможливо визначити", StringComparison.OrdinalIgnoreCase);
 
-    private static ExpenseCategoryResult CreateInvalidResult(string reason) =>
-        new()
-        {
-            Category = string.Empty,
-            Reason = reason
-        };
+    private static ExpenseCategorySuggestionResponse CreateUnavailableResult(string message) =>
+        new(string.Empty, message, IsAvailable: false, Error: message);
 }

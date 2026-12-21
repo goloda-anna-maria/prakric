@@ -1,4 +1,9 @@
 @baseUrl = http://localhost:5026
 
-### Test the Ollama chat model
-GET {{baseUrl}}/ai/test
+### Suggest a category from an expense comment
+POST {{baseUrl}}/api/expenses/category-suggestion
+Content-Type: application/json
+
+{
+  "comment": "Купив молоко, хліб і яйця в супермаркеті."
+}

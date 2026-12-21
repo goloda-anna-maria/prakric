@@ -1,10 +1,8 @@
 using DotNetEnv;
 using ExpenseTracker.Data;
-using ExpenseTracker.Models;
 using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
-using Microsoft.AspNetCore.Http.HttpResults;
 using OllamaSharp;
 
 Env.Load();
@@ -51,20 +49,6 @@ app.UseStaticFiles();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-
-    app.MapGet(
-        "/ai/test",
-        async Task<Ok<ExpenseCategoryResult>> (AiService aiService) =>
-        {
-            var response = await aiService.GetCategoryAsync(
-                "Купив молоко, хліб і яйця в супермаркеті.");
-
-            return TypedResults.Ok(response);
-        })
-        .WithName("TestAi")
-        .WithSummary("Test the configured Ollama expense category classifier")
-        .WithDescription("Classifies a sample expense comment and returns a validated structured result.")
-        .Produces<ExpenseCategoryResult>(StatusCodes.Status200OK);
 }
 
 app.MapControllers();

@@ -8,9 +8,15 @@
 
   <ItemGroup>
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageReference Include="OllamaSharp" Version="5.5.7" />
     <PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Prompts\ai1-system.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -2,6 +2,8 @@ using DotNetEnv;
 using ExpenseTracker.Data;
 using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
+using OllamaSharp;
 
 Env.Load();
 
@@ -13,6 +15,21 @@ builder.Services.AddDbContext<ExpenseDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("Expenses"),
         npgsql => npgsql.UseVector()));
+var ollamaEndpoint = builder.Configuration["Ollama:Endpoint"]
+    ?? throw new InvalidOperationException("Ollama:Endpoint is not configured.");
+var chatModel = builder.Configuration["Ollama:ChatModel"]
+    ?? throw new InvalidOperationException("Ollama:ChatModel is not configured.");
+builder.Services.AddSingleton<HttpClient>(_ =>
+{
+    return new HttpClient
+    {
+        BaseAddress = new Uri(ollamaEndpoint),
+        Timeout = TimeSpan.FromMinutes(3)
+    };
+});
+builder.Services.AddSingleton<IChatClient>(serviceProvider =>
+    new OllamaApiClient(serviceProvider.GetRequiredService<HttpClient>(), chatModel));
+builder.Services.AddSingleton<AiService>();
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection("Ollama"));
 builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((serviceProvider, client) =>
 {

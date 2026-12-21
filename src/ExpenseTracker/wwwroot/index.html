@@ -84,6 +84,13 @@
             <label for="comment">Коментар <span class="optional-label">необов'язково</span></label>
             <textarea id="comment" name="comment" rows="3" maxlength="2000"
                       placeholder="Додайте коротку нотатку"></textarea>
+            <div class="suggestion-controls">
+              <button class="button button-quiet" id="suggest-category" type="button">
+                Запропонувати категорію
+              </button>
+              <p class="form-hint category-suggestion-status" id="category-suggestion-status"
+                 role="status" aria-live="polite" hidden></p>
+            </div>
 
             <div class="form-actions">
               <button class="button button-primary" id="submit-button" type="submit">

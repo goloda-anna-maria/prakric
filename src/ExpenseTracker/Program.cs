@@ -57,9 +57,8 @@ if (app.Environment.IsDevelopment())
         {
             try
             {
-                var response = await aiService.AskAsync(
-                    "Ти тестовий асистент. Відповідай коротко українською.",
-                    "Підтвердь одним коротким реченням, що модель працює.");
+                var response = await aiService.SuggestCategoryAsync(
+                    "Купив молоко, хліб і яйця в супермаркеті.");
 
                 return TypedResults.Ok(response);
             }

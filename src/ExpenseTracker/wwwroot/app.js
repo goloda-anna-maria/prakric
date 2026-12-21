@@ -58,10 +58,17 @@ function setConnectionStatus(connected) {
   connectionLabel.textContent = connected ? "З'єднання активне" : "База даних недоступна";
 }
 
-async function requestJson(url, options) {
+async function requestJson(url, options, isAiRequest = false) {
   const response = await fetch(url, options);
   if (!response.ok) {
     let message = `Помилка запиту (${response.status}).`;
+    if (isAiRequest && response.status === 503) {
+      throw new Error("AI-функція тимчасово недоступна, решта застосунку працює.");
+    }
+    if (isAiRequest && response.status === 429) {
+      throw new Error("Забагато запитів, спробуйте за хвилину.");
+    }
+
     const contentType = response.headers.get("content-type") || "";
 
     if (contentType.includes("application/json")) {
@@ -224,7 +231,7 @@ suggestCategoryButton.addEventListener("click", async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ comment })
-    });
+    }, true);
 
     if (!suggestion.isAvailable) {
       showCategorySuggestionStatus(
@@ -365,7 +372,7 @@ ragForm.addEventListener("submit", async event => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question })
-    });
+    }, true);
 
     ragAnswer.textContent = result.answer;
     for (const source of result.sources || []) {

@@ -1,12 +1,17 @@
+using System.Text.Json;
+using System.Threading.RateLimiting;
 using DotNetEnv;
 using ExpenseTracker.Data;
+using ExpenseTracker.Eval;
+using ExpenseTracker.Models;
 using ExpenseTracker.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Http.Resilience;
 using Npgsql;
 using OllamaSharp;
-using Pgvector;
 
 var envPath = new[]
 {
@@ -25,6 +30,17 @@ var ragConnectionString = builder.Configuration.GetConnectionString("Rag");
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("ai", limiterOptions =>
+    {
+        limiterOptions.PermitLimit = 10;
+        limiterOptions.Window = TimeSpan.FromMinutes(1);
+        limiterOptions.QueueLimit = 0;
+        limiterOptions.AutoReplenishment = true;
+    });
+});
 builder.Services.AddDbContext<ExpenseDbContext>(options =>
     options.UseNpgsql(
         connectionString,
@@ -35,26 +51,28 @@ var chatModel = builder.Configuration["Ollama:ChatModel"]
     ?? "qwen3:4b-instruct";
 var embeddingModel = builder.Configuration["Ollama:EmbeddingModel"]
     ?? "embeddinggemma";
-builder.Services.AddSingleton<HttpClient>(_ =>
+builder.Services.AddHttpClient("ollama", client =>
 {
-    return new HttpClient
-    {
-        BaseAddress = new Uri(ollamaEndpoint),
-        Timeout = TimeSpan.FromMinutes(3)
-    };
+    client.BaseAddress = new Uri(ollamaEndpoint);
+    client.Timeout = Timeout.InfiniteTimeSpan;
+})
+.AddStandardResilienceHandler(options =>
+{
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(90);
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(4);
+    options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(3);
+    options.Retry.MaxRetryAttempts = 2;
 });
-builder.Services.AddSingleton<IChatClient>(serviceProvider =>
-    new OllamaApiClient(serviceProvider.GetRequiredService<HttpClient>(), chatModel));
-builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(_ =>
+builder.Services.AddHttpClient<IOllamaClient, OllamaClient>("ollama");
+builder.Services.AddScoped<IChatClient>(serviceProvider =>
     new OllamaApiClient(
-        new HttpClient
-        {
-            BaseAddress = new Uri(ollamaEndpoint),
-            Timeout = TimeSpan.FromMinutes(3)
-        },
+        serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("ollama"),
+        chatModel));
+builder.Services.AddScoped<AiService>();
+builder.Services.AddScoped(serviceProvider =>
+    new EmbeddingService(
+        serviceProvider.GetRequiredService<IHttpClientFactory>(),
         embeddingModel));
-builder.Services.AddSingleton<AiService>();
-builder.Services.AddSingleton<EmbeddingService>();
 builder.Services.AddSingleton<NpgsqlDataSource>(_ =>
 {
     if (string.IsNullOrWhiteSpace(ragConnectionString))
@@ -67,21 +85,14 @@ builder.Services.AddSingleton<NpgsqlDataSource>(_ =>
     dataSourceBuilder.UseVector();
     return dataSourceBuilder.Build();
 });
-builder.Services.AddSingleton<VectorStore>();
-builder.Services.AddSingleton<IExpenseVectorStore>(serviceProvider =>
+builder.Services.AddScoped<VectorStore>();
+builder.Services.AddScoped<IExpenseVectorStore>(serviceProvider =>
     serviceProvider.GetRequiredService<VectorStore>());
 builder.Services.AddScoped<IRagService, RagService>();
 builder.Services.Configure<OllamaOptions>(options =>
 {
     options.BaseUrl = ollamaEndpoint;
     options.Model = chatModel;
-});
-builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((serviceProvider, client) =>
-{
-    var options = serviceProvider.GetRequiredService<
-        Microsoft.Extensions.Options.IOptions<OllamaOptions>>().Value;
-    client.BaseAddress = new Uri(options.BaseUrl);
-    client.Timeout = TimeSpan.FromMinutes(3);
 });
 builder.Services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
 builder.Services.AddScoped<ICommentQuestionService, CommentQuestionService>();
@@ -112,12 +123,69 @@ app.Use(async (context, next) =>
     }
 });
 
+app.UseRouting();
+app.UseRateLimiter();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapGet("/ai/eval", async (
+        AiService aiService,
+        CancellationToken cancellationToken) =>
+    {
+        var casesPath = Path.Combine(AppContext.BaseDirectory, "Eval", "ai1-cases.json");
+        var casesJson = await File.ReadAllTextAsync(casesPath, cancellationToken);
+        var cases = JsonSerializer.Deserialize<EvalCase[]>(
+            casesJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidDataException("AI-1 evaluation cases are empty or invalid.");
+
+        if (cases.Length == 0)
+        {
+            throw new InvalidDataException("AI-1 evaluation requires at least one case.");
+        }
+
+        var results = new List<object>(cases.Length);
+        var passedCount = 0;
+        foreach (var evalCase in cases)
+        {
+            var suggestion = await aiService.GetCategorySuggestionAsync(
+                evalCase.Input,
+                cancellationToken);
+            var isAllowedCategory = ExpenseCategories.TryNormalize(
+                suggestion.Category,
+                out var normalizedCategory);
+            var passed = suggestion.IsAvailable && isAllowedCategory;
+            if (passed)
+            {
+                passedCount++;
+            }
+
+            results.Add(new
+            {
+                evalCase.Name,
+                InputLength = evalCase.Input.Length,
+                Category = isAllowedCategory ? normalizedCategory : suggestion.Category,
+                suggestion.IsAvailable,
+                Passed = passed,
+                suggestion.Reason
+            });
+        }
+
+        return Results.Ok(new
+        {
+            TotalCases = cases.Length,
+            PassedCases = passedCount,
+            PassRate = (double)passedCount / cases.Length,
+            PassRatePercent = Math.Round(100d * passedCount / cases.Length, 2),
+            Results = results
+        });
+    })
+    .WithName("EvaluateAi1")
+    .WithSummary("Runs the local AI-1 evaluation cases and reports the allowed-category pass rate.")
+    .RequireRateLimiting("ai");
 }
 
 app.MapControllers();

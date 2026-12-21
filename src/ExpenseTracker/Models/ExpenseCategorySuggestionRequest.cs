@@ -6,6 +6,6 @@ namespace ExpenseTracker.Models;
 public sealed record ExpenseCategorySuggestionRequest
 {
     /// <summary>Comment used to suggest an expense category.</summary>
-    [Required, StringLength(2000)]
+    [Required, StringLength(4000)]
     public required string Comment { get; init; }
 }

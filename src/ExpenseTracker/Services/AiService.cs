@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using ExpenseTracker.Models;
 using Microsoft.Agents.AI;
@@ -11,21 +12,34 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
     private readonly ILogger<AiService> _logger = logger;
     private readonly string _ai1Prompt = File.ReadAllText(
         Path.Combine(AppContext.BaseDirectory, "Prompts", "ai1-system.txt"));
+    private readonly string _ai3Prompt = File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "Prompts", "ai3-system.txt"));
 
     public async Task<ExpenseCategorySuggestionResponse> GetCategorySuggestionAsync(
         string comment,
         CancellationToken cancellationToken = default)
     {
+        var stopwatch = Stopwatch.StartNew();
+        long? inputTokenCount = null;
+        long? outputTokenCount = null;
         try
         {
             var agent = new ChatClientAgent(_chat, instructions: _ai1Prompt);
             var response = await agent.RunAsync<ExpenseCategoryResult>(
-                comment,
+                PromptData.Wrap("user_text", comment),
                 options: new ChatClientAgentRunOptions
                 {
-                    ChatOptions = new ChatOptions { Temperature = 0.2f }
+                    ChatOptions = new ChatOptions
+                    {
+                        Instructions = _ai1Prompt,
+                        Temperature = 0.2f,
+                        MaxOutputTokens = 500,
+                        Tools = []
+                    }
                 },
                 cancellationToken: cancellationToken);
+            inputTokenCount = response.Usage?.InputTokenCount;
+            outputTokenCount = response.Usage?.OutputTokenCount;
             var result = ValidateCategoryResult(response.Result);
 
             return new ExpenseCategorySuggestionResponse(
@@ -68,6 +82,16 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
             return CreateUnavailableResult(
                 "Не вдалося отримати AI-підказку. Перевірте доступність Ollama та моделі.");
         }
+        finally
+        {
+            stopwatch.Stop();
+            _logger.LogInformation(
+                "AI request completed. Feature={Feature} DurationMs={DurationMs} InputTokenCount={InputTokenCount} OutputTokenCount={OutputTokenCount}",
+                "ai1-category",
+                stopwatch.ElapsedMilliseconds,
+                inputTokenCount,
+                outputTokenCount);
+        }
     }
 
     public async Task<ExpenseCategoryResult> GetCategoryAsync(
@@ -88,12 +112,55 @@ public sealed class AiService(IChatClient chat, ILogger<AiService> logger)
         return JsonSerializer.Serialize(result);
     }
 
-    public async Task<string> AskAsync(string instructions, string userText)
+    public async Task<string> AskAsync(
+        string instructions,
+        string userText,
+        CancellationToken cancellationToken = default,
+        IEnumerable<string>? toolResults = null)
     {
-        var agent = _chat.AsAIAgent(instructions: instructions);
-        var response = await agent.RunAsync(userText);
+        if (userText.Length > 1000)
+        {
+            throw new ArgumentOutOfRangeException(nameof(userText), "Agent input must not exceed 1000 characters.");
+        }
 
-        return response.Text;
+        var stopwatch = Stopwatch.StartNew();
+        long? inputTokenCount = null;
+        long? outputTokenCount = null;
+        try
+        {
+            var agentInstructions = $"{instructions}\n\n{_ai3Prompt}";
+            var agent = new ChatClientAgent(_chat, instructions: agentInstructions);
+            var wrappedToolResults = AgentTools.WrapToolResults(toolResults ?? []);
+            var wrappedRequest = PromptData.Wrap("user_request", userText);
+            var agentInput = string.IsNullOrEmpty(wrappedToolResults)
+                ? wrappedRequest
+                : $"{wrappedRequest}\n{wrappedToolResults}";
+            var response = await agent.RunAsync(
+                agentInput,
+                options: new ChatClientAgentRunOptions
+                {
+                    ChatOptions = new ChatOptions
+                    {
+                        Instructions = agentInstructions,
+                        MaxOutputTokens = 500,
+                        Tools = []
+                    }
+                },
+                cancellationToken: cancellationToken);
+            inputTokenCount = response.Usage?.InputTokenCount;
+            outputTokenCount = response.Usage?.OutputTokenCount;
+            return response.Text;
+        }
+        finally
+        {
+            stopwatch.Stop();
+            _logger.LogInformation(
+                "AI request completed. Feature={Feature} DurationMs={DurationMs} InputTokenCount={InputTokenCount} OutputTokenCount={OutputTokenCount}",
+                "agent",
+                stopwatch.ElapsedMilliseconds,
+                inputTokenCount,
+                outputTokenCount);
+        }
     }
 
     private static ExpenseCategoryResult ValidateCategoryResult(ExpenseCategoryResult? result)

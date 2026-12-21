@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using ExpenseTracker.Controllers;
 using ExpenseTracker.Data;
 using ExpenseTracker.Models;
+using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests;
@@ -141,7 +142,9 @@ public sealed class ExpenseTests
             });
         await db.SaveChangesAsync();
 
-        var controller = new ExpensesController(db);
+        var controller = new ExpensesController(
+            db,
+            new TestExpenseVectorStore());
         var result = await controller.GetAll(CancellationToken.None);
 
         var expenses = Assert.IsType<List<Expense>>(result.Value);
@@ -158,5 +161,31 @@ public sealed class ExpenseTests
             validateAllProperties: true);
 
         return errors;
+    }
+
+    private sealed class TestExpenseVectorStore : IExpenseVectorStore
+    {
+        public string RedactedConnectionString => "Host=localhost;Database=test";
+
+        public string TableName => "public.record_embeddings";
+
+        public Task ClearAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<int> ReplaceAllAsync(
+            IReadOnlyList<(int ExpenseId, string Content)> expenses,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(expenses.Count);
+
+        public Task SaveAsync(int expenseId, string content, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task DeleteAsync(int expenseId, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<VectorSearchResult>> SearchAsync(
+            string query,
+            int limit,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<VectorSearchResult>>([]);
     }
 }

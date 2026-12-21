@@ -1,0 +1,12 @@
+@baseUrl = http://localhost:5026
+
+### Ask a question grounded in expense records
+POST {{baseUrl}}/api/ai/ask
+Content-Type: application/json
+
+{
+  "question": "На що я витратив найбільше?"
+}
+
+### Rebuild the vector index
+POST {{baseUrl}}/api/ai/reindex

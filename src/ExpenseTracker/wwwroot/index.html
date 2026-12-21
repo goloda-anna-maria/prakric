@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f4">
+  <title>Витрати — Personal Expense Tracker</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Personal Expense Tracker — головна">
+        <span class="brand-mark" aria-hidden="true">₴</span>
+        <span class="brand-name">мій бюджет</span>
+      </a>
+      <div class="connection-status" id="connection-status" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connection-label">Перевіряємо з'єднання</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow">PERSONAL EXPENSE TRACKER</p>
+        <div class="intro-row">
+          <div>
+            <h1>Ваші витрати,<br><span>під контролем.</span></h1>
+            <p class="intro-copy">Записуйте покупки та стежте за своїм бюджетом в одному місці.</p>
+          </div>
+          <a class="docs-link" href="/openapi/v1.json" target="_blank" rel="noreferrer">
+            Документація API <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="summary-grid" aria-label="Підсумок витрат">
+        <article class="summary-card summary-primary">
+          <span class="summary-label">Усього витрачено</span>
+          <strong id="total-amount">₴0,00</strong>
+          <span class="summary-footnote">за всіма записами</span>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Записів</span>
+          <strong id="expense-count">0</strong>
+          <span class="summary-footnote">додано до журналу</span>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Категорій</span>
+          <strong id="category-count">0</strong>
+          <span class="summary-footnote">у вашому списку</span>
+        </article>
+      </section>
+
+      <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+
+      <section class="workspace">
+        <section class="panel form-panel" aria-labelledby="form-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">НОВИЙ ЗАПИС</p>
+              <h2 id="form-title">Додати витрату</h2>
+            </div>
+            <span class="heading-icon" aria-hidden="true">＋</span>
+          </div>
+
+          <form id="expense-form">
+            <input id="expense-id" type="hidden">
+            <label for="amount">Сума <span class="required-mark">*</span></label>
+            <div class="amount-input">
+              <input id="amount" name="amount" type="number" min="0.01" step="0.01"
+                     placeholder="0,00" required>
+              <span>₴</span>
+            </div>
+
+            <label for="category">Категорія <span class="required-mark">*</span></label>
+            <input id="category" name="category" type="text" maxlength="100"
+                   placeholder="Наприклад, Продукти" required>
+
+            <label for="date">Дата</label>
+            <input id="date" name="date" type="date" required>
+
+            <label for="comment">Коментар <span class="optional-label">необов'язково</span></label>
+            <textarea id="comment" name="comment" rows="3" maxlength="2000"
+                      placeholder="Додайте коротку нотатку"></textarea>
+
+            <div class="form-actions">
+              <button class="button button-primary" id="submit-button" type="submit">
+                Зберегти витрату
+              </button>
+              <button class="button button-quiet" id="cancel-edit" type="button" hidden>
+                Скасувати
+              </button>
+            </div>
+            <p class="form-hint"><span class="required-mark">*</span> Обов'язкові поля</p>
+          </form>
+        </section>
+
+        <section class="panel list-panel" aria-labelledby="list-title">
+          <div class="panel-heading list-heading">
+            <div>
+              <p class="eyebrow">ВАША ІСТОРІЯ</p>
+              <h2 id="list-title">Останні витрати</h2>
+            </div>
+            <span class="sort-label"><span aria-hidden="true">↓</span> Спочатку новіші</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ВИТРАТА</th>
+                  <th scope="col">ДАТА</th>
+                  <th scope="col" class="amount-column">СУМА</th>
+                  <th scope="col"><span class="visually-hidden">Дії</span></th>
+                </tr>
+              </thead>
+              <tbody id="expense-list">
+                <tr><td class="empty-state" colspan="4">Завантажуємо витрати…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer>
+      <span>Персональний облік витрат</span>
+      <span>Дані зберігаються у вашій базі</span>
+    </footer>
+  </div>
+</body>
+</html>
